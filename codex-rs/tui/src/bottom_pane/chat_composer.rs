@@ -2219,6 +2219,19 @@ impl ChatComposer {
         if let Some(result) = self.try_dispatch_slash_command_with_args() {
             return (result, true);
         }
+        let trimmed_input = self.textarea.text().trim();
+        if trimmed_input.eq_ignore_ascii_case("quit") || trimmed_input.eq_ignore_ascii_case("exit")
+        {
+            self.textarea.set_text_clearing_elements("");
+            return (
+                InputResult::Command(if trimmed_input.eq_ignore_ascii_case("quit") {
+                    SlashCommand::Quit
+                } else {
+                    SlashCommand::Exit
+                }),
+                true,
+            );
+        }
 
         if let Some((text, text_elements)) =
             self.prepare_submission_text(/*record_history*/ true)
@@ -6053,6 +6066,80 @@ mod tests {
                 panic!("expected command dispatch, but composer queued literal text")
             }
             InputResult::None => panic!("expected Command result for '/init'"),
+        }
+        assert!(composer.textarea.is_empty(), "composer should be cleared");
+    }
+
+    #[test]
+    fn bare_quit_dispatches_command_and_does_not_submit_literal_text() {
+        use crossterm::event::KeyCode;
+        use crossterm::event::KeyEvent;
+        use crossterm::event::KeyModifiers;
+
+        let (tx, _rx) = unbounded_channel::<AppEvent>();
+        let sender = AppEventSender::new(tx);
+        let mut composer = ChatComposer::new(
+            /*has_input_focus*/ true,
+            sender,
+            /*enhanced_keys_supported*/ false,
+            "Ask Codex to do anything".to_string(),
+            /*disable_paste_burst*/ false,
+        );
+
+        type_chars_humanlike(&mut composer, &['Q', 'u', 'I', 't']);
+
+        let (result, _needs_redraw) =
+            composer.handle_key_event(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+
+        match result {
+            InputResult::Command(cmd) => assert_eq!(cmd, SlashCommand::Quit),
+            InputResult::CommandWithArgs(_, _, _) => {
+                panic!("expected command dispatch without args for case-insensitive 'quit'")
+            }
+            InputResult::Submitted { text, .. } => {
+                panic!("expected command dispatch, but composer submitted literal text: {text}")
+            }
+            InputResult::Queued { .. } => {
+                panic!("expected command dispatch, but composer queued literal text")
+            }
+            InputResult::None => panic!("expected Command result for case-insensitive 'quit'"),
+        }
+        assert!(composer.textarea.is_empty(), "composer should be cleared");
+    }
+
+    #[test]
+    fn bare_exit_dispatches_command_and_does_not_submit_literal_text() {
+        use crossterm::event::KeyCode;
+        use crossterm::event::KeyEvent;
+        use crossterm::event::KeyModifiers;
+
+        let (tx, _rx) = unbounded_channel::<AppEvent>();
+        let sender = AppEventSender::new(tx);
+        let mut composer = ChatComposer::new(
+            /*has_input_focus*/ true,
+            sender,
+            /*enhanced_keys_supported*/ false,
+            "Ask Codex to do anything".to_string(),
+            /*disable_paste_burst*/ false,
+        );
+
+        type_chars_humanlike(&mut composer, &['E', 'x', 'I', 't']);
+
+        let (result, _needs_redraw) =
+            composer.handle_key_event(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+
+        match result {
+            InputResult::Command(cmd) => assert_eq!(cmd, SlashCommand::Exit),
+            InputResult::CommandWithArgs(_, _, _) => {
+                panic!("expected command dispatch without args for case-insensitive 'exit'")
+            }
+            InputResult::Submitted { text, .. } => {
+                panic!("expected command dispatch, but composer submitted literal text: {text}")
+            }
+            InputResult::Queued { .. } => {
+                panic!("expected command dispatch, but composer queued literal text")
+            }
+            InputResult::None => panic!("expected Command result for case-insensitive 'exit'"),
         }
         assert!(composer.textarea.is_empty(), "composer should be cleared");
     }
